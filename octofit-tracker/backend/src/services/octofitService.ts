@@ -86,6 +86,11 @@ export async function createTeam(input: unknown) {
 
   const team = await Team.create({ name: name.trim(), mascot: mascot.trim(), members: memberIds });
   for (const memberId of memberIds) {
+    await Team.updateMany(
+      { _id: { $ne: team._id }, members: memberId },
+      { $pull: { members: memberId } },
+    );
+    await Team.updateOne({ _id: team._id }, { $addToSet: { members: memberId } });
     await User.updateOne({ _id: memberId }, { $set: { team: team._id } });
   }
   return team;
@@ -120,7 +125,7 @@ export async function suggestWorkouts(userEmail: string) {
     throw Object.assign(new Error('User email is required'), { status: 400 });
   }
 
-  const email = decodeURIComponent(userEmail).trim().toLowerCase();
+  const email = userEmail.trim().toLowerCase();
   const user = await User.findOne({ email }).lean();
   if (!user) {
     throw Object.assign(new Error('User not found'), { status: 404 });
@@ -144,10 +149,10 @@ export async function suggestWorkouts(userEmail: string) {
   const other = await Workout.find({ focus: { $ne: focus } }).lean();
   const suggestions = [...matching, ...other];
 
-  return suggestions.map((workout, index) => ({
+  return suggestions.map((workout) => ({
     ...workout,
     reason:
-      index === 0
+      workout.focus === focus
         ? `Matches ${recentActivity ? `your recent ${recentActivity.type} activity` : `your ${user.fitnessGoal} fitness goal`}.`
         : `Alternative workout for ${workout.focus}.`,
   }));
